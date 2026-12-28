@@ -1,24 +1,25 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { patchConfigForOutputIsolation } from '../src/configPatcher.js';
+import { patchConfig } from '../src/configPatcher.js';
 import fs from 'fs';
 
 describe('configPatcher', () => {
-  let patchedPath: string | undefined;
+  let tempDir: string | undefined;
 
   afterEach(() => {
-    if (patchedPath) fs.rmSync(patchedPath, { force: true });
-    patchedPath = undefined;
+    if (tempDir) fs.rmSync(tempDir, { recursive: true, force: true });
+    tempDir = undefined;
   });
 
-  it('returns null when no reporter has an outputDir', () => {
-    const result = patchConfigForOutputIsolation('wdio.conf.js', {
+  it('returns null when there is nothing to patch', () => {
+    const result = patchConfig('wdio.conf.js', {
+      capabilities: [{ browserName: 'chrome' }],
       reporters: ['spec', ['allure', {}]],
     });
     expect(result).toBeNull();
   });
 
   it('writes a wrapper config and reports every outputDir found', () => {
-    const result = patchConfigForOutputIsolation('wdio.conf.js', {
+    const result = patchConfig('wdio.conf.js', {
       reporters: [
         ['allure', { outputDir: './reports/allure-results' }],
         ['json', { outputDir: './reports/json-results' }],
@@ -27,7 +28,9 @@ describe('configPatcher', () => {
     });
 
     expect(result).not.toBeNull();
-    patchedPath = result!.patchedConfigPath;
+    tempDir = result!.tempDir;
+    const patchedPath = result!.patchedConfigPath;
+    if (process.platform !== 'win32') expect(fs.statSync(tempDir).mode & 0o777).toBe(0o700);
     expect(result!.outputDirs).toEqual(['./reports/allure-results', './reports/json-results']);
     expect(fs.existsSync(patchedPath)).toBe(true);
 

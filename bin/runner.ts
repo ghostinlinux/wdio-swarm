@@ -1,13 +1,16 @@
-#!/usr/bin/env tsx
+#!/usr/bin/env node
 import { Command } from 'commander';
 import path from 'path';
 import fs from 'fs';
+import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
-import xlsx from 'xlsx';
-const { readFile, utils } = xlsx;
+import { parseArgs, parseEnv } from 'util';
 import { parse as parseCsv } from 'csv-parse/sync';
 import { executeRunner } from '../src/index.js';
 import { ResultsManager } from '../src/resultsManager.js';
+
+// The CommonJS build: the ESM one has no file access and no legacy .xls encodings
+const { readFile, utils }: typeof import('xlsx') = createRequire(import.meta.url)('xlsx');
 
 // Resolve wdio-swarm's own package.json by walking up from this file, not the
 // consuming project's cwd (which has its own, unrelated package.json).
@@ -25,6 +28,23 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packagePath = findOwnPackageJson(__dirname);
 const pkg = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
 
+// Read the env file before the options below use WDR_* as defaults, hence the early
+// look at --env-file. The environment always wins over the file.
+// A file the user chose is loaded in full. From the default .env we only take WDR_*:
+// projects load the rest themselves, often from another file such as .env.staging,
+// and a value set here would win over it.
+const chosenEnvFile = parseArgs({ options: { 'env-file': { type: 'string' } }, strict: false })
+  .values['env-file'];
+const envFile = typeof chosenEnvFile === 'string' ? chosenEnvFile : '.env';
+if (fs.existsSync(envFile)) {
+  for (const [name, value] of Object.entries(parseEnv(fs.readFileSync(envFile, 'utf8')))) {
+    if (chosenEnvFile || name.startsWith('WDR_')) process.env[name] ??= value;
+  }
+} else if (chosenEnvFile) {
+  console.error(`Error: Env file not found at ${path.resolve(envFile)}`);
+  process.exit(1);
+}
+
 const program = new Command();
 
 program
@@ -37,6 +57,7 @@ program
     'Path to test data file (.xlsx, .xls, .csv, .json)',
     process.env.WDR_DATA,
   )
+  .option('--env-file <path>', 'Load environment variables from this file instead of .env')
   .option('-s, --spec <path>', 'Specific spec file to run (overrides config)')
   .option(
     '--strategy <type>',
@@ -78,6 +99,14 @@ program.parse();
 const options = program.opts();
 
 /**
+ * Runs the swarm and makes the process exit non-zero if any task failed.
+ */
+async function runAndSetExitCode(testData: any[], runOptions: any): Promise<void> {
+  const results = await executeRunner(options.config, testData, runOptions);
+  if (results.some((r) => r.status === 'failed')) process.exitCode = 1;
+}
+
+/**
  * Main execution block
  */
 async function main() {
@@ -100,8 +129,8 @@ async function main() {
         process.exit(0);
       }
       console.log(`✅ ${testData.length} failed task(s) found.`);
-      await executeRunner(options.config, testData, { ...options, isRerun: true });
-      process.exit(0);
+      await runAndSetExitCode(testData, { ...options, isRerun: true });
+      return;
     }
 
     // --- CASE B: Normal mode ---
@@ -152,7 +181,7 @@ async function main() {
       process.exit(1);
     }
 
-    await executeRunner(options.config, testData, options);
+    await runAndSetExitCode(testData, options);
   } catch (err: any) {
     console.error(`\n❌ Runner failed: ${err.message}`);
     process.exit(1);

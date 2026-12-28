@@ -12,7 +12,7 @@ export interface Task {
  * Reserved data column: a comma-separated list of spec filename fragments that
  * a row should NOT run against (e.g. "nationsFindStore.test.js,nationsScanProduct.test.js"
  * when that feature doesn't apply to this user). Matched as a substring against
- * the full spec path, so a bare filename is enough. Absent/empty means "run all specs".
+ * the full spec path, so a bare filename is enough. Absent, empty or "-" means "run all specs".
  */
 const EXCLUDE_SPECS_COLUMN = 'ExcludeSpecs';
 
@@ -22,7 +22,7 @@ function isSpecExcludedForRow(spec: string, row: any): boolean {
   return String(raw)
     .split(',')
     .map((token) => token.trim())
-    .filter(Boolean)
+    .filter((token) => token && token !== '-')
     .some((token) => spec.includes(token));
 }
 

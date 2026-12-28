@@ -63,6 +63,11 @@ describe('TaskQueue', () => {
       expect(queue.queue.length).toBe(0);
     });
 
+    it('treats "-" as empty, not as a match for every path with a hyphen', () => {
+      const queue = new TaskQueue(['my-card/a.js'], [{ ExcludeSpecs: '-' }], 'spec-first');
+      expect(queue.queue.length).toBe(1);
+    });
+
     it('runs all specs when ExcludeSpecs is absent or empty', () => {
       const data = [{ name: 'alice' }, { name: 'bob', ExcludeSpecs: '' }];
       const queue = new TaskQueue(sampleSpecs, data, 'spec-first');

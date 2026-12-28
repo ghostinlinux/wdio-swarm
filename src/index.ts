@@ -1,11 +1,13 @@
 import fs from 'fs';
+import path from 'path';
 import { loadConfig } from './configLoader.js';
 import { DeviceManager, type Device } from './deviceManager.js';
 import { TaskQueue, type Task } from './taskQueue.js';
 import { executeTask } from './testExecutor.js';
 import { ResultsManager, type TestResult } from './resultsManager.js';
-import { patchConfigForOutputIsolation } from './configPatcher.js';
+import { patchConfig } from './configPatcher.js';
 import { flattenIsolatedResults } from './outputIsolation.js';
+import { assertSafeColumns, assertSafeRerunSpecs } from './inputGuards.js';
 
 // Re-export the resolver for package consumers
 export { resolveData, isRunnerActive } from './testDataResolver.js';
@@ -16,12 +18,13 @@ export { resolveData, isRunnerActive } from './testDataResolver.js';
  * @param {string}   configPath - Absolute path to WDIO config.
  * @param {any[]}    testData   - Array of data rows (already sliced/filtered).
  * @param {any}      options    - CLI configuration options.
+ * @returns The outcome of every task.
  */
 export async function executeRunner(
   configPath: string,
   testData: any[],
   options: any = {},
-): Promise<void> {
+): Promise<TestResult[]> {
   const strategy: string = options.strategy || 'spec-first';
   const maxRetries: number = parseInt(options.retries) || 0;
   const taskTimeout: number | null = options.taskTimeout
@@ -34,26 +37,22 @@ export async function executeRunner(
   console.log('Loading WDIO configuration...');
   const wdioConfig = await loadConfig(configPath);
 
-  // If any reporter uses a static outputDir, isolate each worker's output so
-  // concurrent workers don't race on the same directory (see configPatcher.ts).
-  const reporterPatch = patchConfigForOutputIsolation(configPath, wdioConfig);
-  const execConfigPath = reporterPatch?.patchedConfigPath || configPath;
-  if (reporterPatch) {
-    console.log(
-      `Reporter output dir(s) detected — isolating results per worker under run-<pid>: ${reporterPatch.outputDirs.join(', ')}`,
-    );
-  }
-
   // Pool management
   const capabilities = wdioConfig.capabilities || [];
   if (capabilities.length === 0) throw new Error('No capabilities found in WDIO config');
 
   const globalMax: number = wdioConfig.maxInstances || 1;
   let expandedCapabilities: any[] = [];
-  capabilities.forEach((cap: any) => {
-    const limit = cap.maxInstances || globalMax;
-    for (let i = 0; i < limit; i++) expandedCapabilities.push(cap);
-  });
+  // Interleaved (A, B, A, B, ...) so that short runs and --max-workers still
+  // spread tasks over every capability instead of only the first one.
+  const slots: number[] = capabilities.map(
+    (cap: any) => cap['wdio:maxInstances'] || cap.maxInstances || globalMax,
+  );
+  for (let i = 0; i < Math.max(...slots); i++) {
+    capabilities.forEach((cap: any, idx: number) => {
+      if (i < slots[idx]) expandedCapabilities.push(cap);
+    });
+  }
 
   // Hard cap on concurrent OS processes, independent of maxInstances math —
   // protects the local machine and the device-grid's concurrency quota from
@@ -71,8 +70,14 @@ export async function executeRunner(
   }
 
   let taskList: Task[];
+  const configSpecs = resolveConfigSpecs(configPath, wdioConfig);
 
   if (isRerun) {
+    assertSafeRerunSpecs(
+      testData.map((record: any) => record.spec),
+      specOverride ? [...configSpecs, specOverride] : configSpecs,
+      [process.cwd(), getRootDir(configPath, wdioConfig)],
+    );
     // Re-run mode: testData is an array of failed TestResult objects
     taskList = testData.map((record: any, idx: number) => ({
       id: `rerun_${idx}`,
@@ -82,8 +87,8 @@ export async function executeRunner(
     }));
   } else {
     // Normal mode: Generate task permutations
-    const targetSpecs = specOverride ? [specOverride] : wdioConfig.specs;
-    if (!targetSpecs || targetSpecs.length === 0) {
+    const targetSpecs: string[] = specOverride ? [specOverride] : configSpecs;
+    if (targetSpecs.length === 0) {
       throw new Error('No spec files provided in config or CLI args.');
     }
     const q = new TaskQueue(targetSpecs, testData, strategy);
@@ -92,6 +97,17 @@ export async function executeRunner(
       const task = q.getNextTask();
       if (task) taskList.push(task);
     }
+  }
+
+  assertSafeColumns(taskList.map((task) => task.data));
+
+  // Written last, so that the validation errors above can't leave it behind.
+  const configPatch = patchConfig(configPath, wdioConfig);
+  const execConfigPath = configPatch?.patchedConfigPath || configPath;
+  if (configPatch?.outputDirs.length) {
+    console.log(
+      `Reporter output dir(s) detected — isolating results per worker under run-<pid>: ${configPatch.outputDirs.join(', ')}`,
+    );
   }
 
   const deviceManager = new DeviceManager(expandedCapabilities);
@@ -116,11 +132,11 @@ export async function executeRunner(
       // Termination condition
       if (taskIndex >= taskList.length && activeWorkers === 0) {
         resultsManager.save();
-        if (reporterPatch) {
-          reporterPatch.outputDirs.forEach(flattenIsolatedResults);
-          fs.rmSync(reporterPatch.patchedConfigPath, { force: true });
+        if (configPatch) {
+          configPatch.outputDirs.forEach(flattenIsolatedResults);
+          fs.rmSync(configPatch.tempDir, { recursive: true, force: true });
         }
-        return resolve();
+        return resolve(resultsManager.getResults());
       }
 
       while (taskIndex < taskList.length && deviceManager.hasIdleDevices()) {
@@ -138,7 +154,8 @@ export async function executeRunner(
           `▶  [${task.id}] → ${task.specPath.split('/').pop()} (data index: ${task.dataIndex})`,
         );
 
-        runWithRetry(execConfigPath, task, device.capability, maxRetries, taskTimeout)
+        const capabilityIndex = capabilities.indexOf(device.capability);
+        runWithRetry(execConfigPath, task, capabilityIndex, maxRetries, taskTimeout)
           .then(({ code, attempts }) => {
             const status: 'passed' | 'failed' = code === 0 ? 'passed' : 'failed';
             completed++;
@@ -167,13 +184,32 @@ export async function executeRunner(
   });
 }
 
+/** The directory WebdriverIO resolves specs from. */
+function getRootDir(configPath: string, wdioConfig: any): string {
+  return path.resolve(wdioConfig.rootDir ?? path.dirname(configPath));
+}
+
+/**
+ * Resolves the config's specs the way WebdriverIO does, as paths relative to the current directory
+ * so that saved results stay portable between machines.
+ */
+function resolveConfigSpecs(configPath: string, wdioConfig: any): string[] {
+  const rootDir = getRootDir(configPath, wdioConfig);
+  // flat(): WebdriverIO also accepts groups of specs as nested arrays
+  return (wdioConfig.specs ?? [])
+    .flat()
+    .map((spec: string) =>
+      path.relative(process.cwd(), path.resolve(rootDir, spec)).split(path.sep).join('/'),
+    );
+}
+
 /**
  * Executes a task with automatic retries on failure.
  */
 async function runWithRetry(
   configPath: string,
   task: Task,
-  capability: any,
+  capabilityIndex: number,
   maxRetries: number,
   timeoutMs: number | null,
 ): Promise<{ code: number; attempts: number }> {
@@ -183,7 +219,7 @@ async function runWithRetry(
   while (attempts <= maxRetries) {
     attempts++;
     try {
-      const code = await executeTask(configPath, task, capability, timeoutMs);
+      const code = await executeTask(configPath, task, capabilityIndex, timeoutMs);
       lastCode = code;
       if (code === 0) return { code, attempts };
 

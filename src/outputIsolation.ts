@@ -40,9 +40,7 @@ export function flattenIsolatedResults(baseDir: string): void {
     const runDir = path.join(resolvedBase, entry);
     if (!fs.statSync(runDir).isDirectory()) continue;
 
-    for (const file of fs.readdirSync(runDir)) {
-      fs.copyFileSync(path.join(runDir, file), path.join(resolvedBase, file));
-    }
+    fs.cpSync(runDir, resolvedBase, { recursive: true });
     fs.rmSync(runDir, { recursive: true, force: true });
   }
 }
