@@ -154,7 +154,11 @@ that row should skip. Every other row still runs every spec as usual.
 | user_003   | admin | -                               |
 
 Here `user_002` is excluded from `premiumFeature.test.js` but still runs every
-other spec.
+other spec. An empty cell or `-` excludes nothing.
+
+Each entry matches any part of the spec's path, and upper/lower case matters:
+`login.test.js` also excludes `admin-login.test.js`, and `stores/` excludes the
+whole folder. Add the folder (`auth/login.test.js`) to be more specific.
 
 ---
 
