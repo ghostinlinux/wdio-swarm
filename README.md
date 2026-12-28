@@ -1,4 +1,4 @@
-# wdio-swarm 🐝
+# wdio-swarm
 
 [![npm version](https://img.shields.io/npm/v/wdio-swarm.svg?style=flat-square)](https://www.npmjs.com/package/wdio-swarm)
 [![npm downloads](https://img.shields.io/npm/dm/wdio-swarm.svg?style=flat-square)](https://www.npmjs.com/package/wdio-swarm)
@@ -9,29 +9,29 @@
 
 ---
 
-## 🚀 Key Features
+## Key Features
 
-*   **⚡ Data-Level Parallelism**: Distribute Excel/CSV/JSON rows across multiple workers instantly.
-*   **🛠 No-Config Integration**: Works with your existing `wdio.conf.js` without any modifications.
-*   **🧩 Smart Orchestration**: Advanced task queuing with `spec-first` or `user-first` strategies.
-*   **🛡 Enterprise Resiliency**: Built-in retry logic, task timeouts, and selective re-running of failed tasks.
-*   **🔍 Runtime Filtering**: Execute specific subsets of data using powerful CLI filters.
+*   **Data-Level Parallelism**: Distribute Excel/CSV/JSON rows across multiple workers instantly.
+*   **No-Config Integration**: Works with your existing `wdio.conf.js` without any modifications.
+*   **Smart Orchestration**: Advanced task queuing with `spec-first` or `user-first` strategies.
+*   **Enterprise Resiliency**: Built-in retry logic, task timeouts, and selective re-running of failed tasks.
+*   **Runtime Filtering**: Execute specific subsets of data using powerful CLI filters.
 *   **Per-Row Spec Exclusion**: Skip chosen specs for chosen users with an [`ExcludeSpecs`](#per-row-spec-exclusion) column.
-*   **📦 Type-Safe**: Written in 100% TypeScript for reliable, type-safe automation.
+*   **Type-Safe**: Written in 100% TypeScript for reliable, type-safe automation.
 
 ---
 
-## 📖 Table of Contents
-- [Installation](#-installation)
-- [How it Works](#-how-it-works)
-- [Quick Start](#-quick-start)
+## Table of Contents
+- [Installation](#installation)
+- [How it Works](#how-it-works)
+- [Quick Start](#quick-start)
 - [Per-Row Spec Exclusion (`ExcludeSpecs`)](#per-row-spec-exclusion)
-- [CLI Reference](#-cli-reference)
-- [.env Integration](#-env-integration)
+- [CLI Reference](#cli-reference)
+- [.env Integration](#env-integration)
 
 ---
 
-## 📥 Installation
+## Installation
 
 ```bash
 npm install wdio-swarm @wdio/cli
@@ -53,7 +53,7 @@ then reports that task as passed.
 
 ---
 
-## 🧠 How it Works
+## How it Works
 
 Native WebdriverIO parallelizes at the **spec file** level. If you have 1 spec and 100 rows of data, WDIO runs them sequentially. 
 
@@ -66,7 +66,7 @@ Native WebdriverIO parallelizes at the **spec file** level. If you have 1 spec a
 
 ---
 
-## ⚡ Quick Start
+## Quick Start
 
 ### 1. Prepare your Data
 Create a data file (`data.xlsx`, `data.csv`, or `data.json`). Column headers represent the environment variables injected into your tests.
@@ -103,7 +103,7 @@ npx wdio-swarm --config config/wdio.conf.js --data data.xlsx
 
 ---
 
-## ⚙️ Advanced Usage
+## Advanced Usage
 
 ### Execution Strategies
 *   `spec-first` (Default): Finish all data rows for Spec A, then move to Spec B.
@@ -164,7 +164,7 @@ whole folder. Add the folder (`auth/login.test.js`) to be more specific.
 
 ---
 
-## 🛠 CLI Reference
+## CLI Reference
 
 | Option | Description | Environment Variable | Default |
 | :--- | :--- | :--- | :--- |
@@ -184,7 +184,7 @@ whole folder. Add the folder (`auth/login.test.js`) to be more specific.
 
 ---
 
-## 🔐 .env Integration
+## .env Integration
 
 These CLI flags can be pre-configured in your `.env` file or environment using the `WDR_` prefix.
 
@@ -227,7 +227,7 @@ Variables already set in the terminal or by your CI always win over the file. If
 your config picks its own file, for example with `APP_ENV=staging`, that keeps
 working: the workers inherit your environment.
 
-## 📊 Reporter Output Isolation
+## Reporter Output Isolation
 
 wdio-swarm runs many `wdio run` processes concurrently, one per task. If your
 `wdio.conf.js` configures a file-based reporter (allure, json, junit, ...) with
@@ -251,7 +251,7 @@ not be read, so a CI job fails when your tests do.
 Capabilities form a shared pool. Each task (one spec with one data row) runs on
 one of them, whichever is free, and tasks are spread across all of them.
 
-## ⚖️ Concurrency Cap
+## Concurrency Cap
 
 Worker count is normally driven by `maxInstances`/capabilities in your
 `wdio.conf.js`, but that math can add up fast. Pass `--max-workers` to put a
@@ -262,7 +262,7 @@ grid's concurrency quota or just not overwhelming your machine.
 npx wdio-swarm -c wdio.conf.js -d data.xlsx --max-workers 10
 ```
 
-## 📦 NPM Script Usage
+## NPM Script Usage
 
 You can also configure wdio-swarm as an npm script for easier execution.
 
@@ -278,5 +278,5 @@ npm run wdio-swarm:run:android -- --data data.xlsx
 ```
 ---
 
-## 📄 License
+## License
 ISC © [Pratik Kumar](https://github.com/ghostinlinux)
