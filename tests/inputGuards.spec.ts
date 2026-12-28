@@ -27,6 +27,12 @@ describe('assertSafeColumns', () => {
     expect(() => assertSafeColumns([row, undefined])).not.toThrow();
   });
 
+  it('rejects names that would be read as another variable', () => {
+    expect(isReservedColumn('PATH=/evil:')).toBe(true);
+    expect(isReservedColumn('https_proxy', 'linux')).toBe(true);
+    expect(isReservedColumn('NPM_CONFIG_X', 'linux')).toBe(true);
+  });
+
   it('ignores case only on Windows', () => {
     expect(isReservedColumn('Path', 'win32')).toBe(true);
     expect(isReservedColumn('Path', 'linux')).toBe(false);

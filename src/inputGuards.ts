@@ -15,8 +15,8 @@ import path from 'path';
  * A denylist can't be complete: data files should still come from a trusted source.
  */
 const RESERVED_COLUMNS = [
-  'NODE_(?!ENV$).*|NPM_.*|TSX_.*|TS_NODE_.*|TSCONFIG_PATH|ESBUILD_.*|BASH_ENV|SHELL',
-  'LD_.*|DYLD_.*|OPENSSL_.*|PATH|PATHEXT|COMSPEC|SYSTEMROOT|HOME|TMPDIR|TEMP|TMP|.*_PROXY',
+  'NODE_(?!ENV$).*|TSX_.*|TS_NODE_.*|TSCONFIG_PATH|ESBUILD_.*|BASH_ENV|BASH_FUNC_.*|BASHOPTS|SHELLOPTS|PS4|SHELL',
+  'LD_.*|DYLD_.*|OPENSSL_.*|PATH|PATHEXT|COMSPEC|SYSTEMROOT|HOME|TMPDIR|TEMP|TMP|PROGRAMFILES.*',
   'XDG_.*|USERPROFILE|(LOCAL)?APPDATA|GCONV_PATH|GIT_(SSH|EXEC|CONFIG|EXTERNAL).*',
   'JAVA_HOME|_?JAVA_(TOOL_)?OPTIONS|JDK_JAVA_OPTIONS|CLASSPATH|ANDROID_HOME|ANDROID_SDK_ROOT',
   'PYTHON(PATH|HOME|STARTUP)|PERL5.*|RUBYOPT|RUBYLIB|CHROME_PATH|PUPPETEER_.*',
@@ -25,8 +25,10 @@ const RESERVED_COLUMNS = [
 
 /** Environment variable names are only case-insensitive on Windows. */
 export function isReservedColumn(name: string, platform: string = process.platform): boolean {
-  // npm reads its npm_config_* variables in any case on every platform
-  if (/^npm_/i.test(name)) return true;
+  // The OS splits "NAME=value" at the first "=", so such a name would set another variable
+  if (/[=\0]/.test(name)) return true;
+  // npm_config_* and *_proxy are read in any case on every platform
+  if (/^npm_|_proxy$/i.test(name)) return true;
   return new RegExp(`^(${RESERVED_COLUMNS})$`, platform === 'win32' ? 'i' : '').test(name);
 }
 
