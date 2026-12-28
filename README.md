@@ -16,7 +16,7 @@
 *   **🧩 Smart Orchestration**: Advanced task queuing with `spec-first` or `user-first` strategies.
 *   **🛡 Enterprise Resiliency**: Built-in retry logic, task timeouts, and selective re-running of failed tasks.
 *   **🔍 Runtime Filtering**: Execute specific subsets of data using powerful CLI filters.
-*   **🚫 Per-Row Spec Exclusion**: Skip chosen specs for chosen users with an [`ExcludeSpecs`](#per-row-spec-exclusion) column.
+*   **Per-Row Spec Exclusion**: Skip chosen specs for chosen users with an [`ExcludeSpecs`](#per-row-spec-exclusion) column.
 *   **📦 Type-Safe**: Written in 100% TypeScript for reliable, type-safe automation.
 
 ---
@@ -240,13 +240,13 @@ If your config already separates workers with ``outputDir: `./dir/run-${process.
 those folders are merged into `./dir` as well, so you don't need a hook for it.
 Generate the report after `wdio-swarm` has exited, not from a WebdriverIO hook.
 
-## 🚦 Exit Codes
+## Exit Codes
 
 `wdio-swarm` exits with `0` only if every task passed. It exits with `1` if any
 task failed, timed out or crashed, or if the config, data or results file could
 not be read, so a CI job fails when your tests do.
 
-## 📱 Multiple Capabilities
+## Multiple Capabilities
 
 Capabilities form a shared pool. Each task (one spec with one data row) runs on
 one of them, whichever is free, and tasks are spread across all of them.
