@@ -33,13 +33,17 @@ const write = (file: string, content: string) => {
 };
 
 function swarm(...args: string[]) {
+  return swarmWithEnv({}, ...args);
+}
+
+function swarmWithEnv(extraEnv: Record<string, string>, ...args: string[]) {
   fs.rmSync(path.join(dir, 'calls.log'), { force: true });
   const env = Object.fromEntries(
     Object.entries(process.env).filter(([k]) => !k.startsWith('WDR_')),
   );
   const run = spawnSync(process.execPath, [CLI, '-c', 'config/wdio.conf.js', ...args], {
     cwd: dir,
-    env,
+    env: { ...env, ...extraEnv },
     encoding: 'utf8',
   });
   const log = path.join(dir, 'calls.log');
@@ -135,6 +139,26 @@ describe('CLI', { timeout: 30000 }, () => {
       expect(code).toBe(1);
       expect(calls).toHaveLength(1);
     }
+  });
+
+  it('loads all of --env-file instead of .env, and the environment wins', () => {
+    write('plain.json', '[{"Username":"a"}]');
+    write('.env', 'WDR_DATA=missing.json');
+    write('.env.staging', 'WDR_DATA=plain.json\nMode=fail');
+    for (const args of [['--env-file', '.env.staging'], ['--env-file=.env.staging']]) {
+      const { code, calls } = swarm(...args);
+      expect(calls).toHaveLength(1);
+      expect(code).toBe(1); // Mode=fail reached the worker
+    }
+    expect(swarmWithEnv({ Mode: 'pass' }, '--env-file', '.env.staging').code).toBe(0);
+    fs.rmSync(path.join(dir, '.env'));
+  });
+
+  it('fails when --env-file does not exist', () => {
+    const { code, output, calls } = swarm('-d', 'pass.json', '--env-file', '.env.nope');
+    expect(code).not.toBe(0);
+    expect(output).toContain('.env.nope');
+    expect(calls).toHaveLength(0);
   });
 
   it('merges reporter output, also when the config isolates workers itself', () => {

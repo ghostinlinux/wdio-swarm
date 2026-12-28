@@ -164,6 +164,7 @@ other spec.
 | :--- | :--- | :--- | :--- |
 | `-c, --config` | **Required.** Path to your WebdriverIO config. | - | - |
 | `-d, --data` | Path to data source (.xlsx, .csv, .json). | `WDR_DATA` | - |
+| `--env-file` | Load environment variables from this file instead of `.env`. | - | `.env` |
 | `-s, --spec` | Run a specific spec file (overrides config). | - | - |
 | `--strategy` | Task queuing strategy (`spec-first` \| `user-first`). | `WDR_STRATEGY` | `spec-first` |
 | `--limit` | Only process the first N rows of data. | `WDR_LIMIT` | - |
@@ -179,7 +180,7 @@ other spec.
 
 ## 🔐 .env Integration
 
-Every CLI flag can be pre-configured in your `.env` file or environment using the `WDR_` prefix.
+These CLI flags can be pre-configured in your `.env` file or environment using the `WDR_` prefix.
 
 | Option | .env / Environment Variable |
 | :--- | :--- |
@@ -200,6 +201,25 @@ WDR_STRATEGY=user-first
 WDR_RETRIES=2
 WDR_TASK_TIMEOUT=300
 ```
+
+### One file per environment
+
+Use `--env-file` to pick another file, whatever it is called:
+
+```bash
+npx wdio-swarm -c wdio.conf.js --env-file .env.staging
+npx wdio-swarm -c wdio.conf.js --env-file .env.production
+```
+
+| | Default `.env` | `--env-file <path>` |
+| :--- | :--- | :--- |
+| `WDR_*` settings | Loaded | Loaded |
+| All other variables | Left to your project | Loaded, and available in your config and specs |
+| File is missing | Ignored | Error |
+
+Variables already set in the terminal or by your CI always win over the file. If
+your config picks its own file, for example with `APP_ENV=staging`, that keeps
+working: the workers inherit your environment.
 
 ## 📊 Reporter Output Isolation
 

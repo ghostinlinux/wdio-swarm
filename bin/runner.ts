@@ -4,7 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
-import { parseEnv } from 'util';
+import { parseArgs, parseEnv } from 'util';
 import { parse as parseCsv } from 'csv-parse/sync';
 import { executeRunner } from '../src/index.js';
 import { ResultsManager } from '../src/resultsManager.js';
@@ -28,13 +28,21 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packagePath = findOwnPackageJson(__dirname);
 const pkg = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
 
-// Read WDR_* from .env before the options below use them as defaults. Only those:
+// Read the env file before the options below use WDR_* as defaults, hence the early
+// look at --env-file. The environment always wins over the file.
+// A file the user chose is loaded in full. From the default .env we only take WDR_*:
 // projects load the rest themselves, often from another file such as .env.staging,
-// and a value set here would win over it. The environment wins over the file.
-if (fs.existsSync('.env')) {
-  for (const [name, value] of Object.entries(parseEnv(fs.readFileSync('.env', 'utf8')))) {
-    if (name.startsWith('WDR_')) process.env[name] ??= value;
+// and a value set here would win over it.
+const chosenEnvFile = parseArgs({ options: { 'env-file': { type: 'string' } }, strict: false })
+  .values['env-file'];
+const envFile = typeof chosenEnvFile === 'string' ? chosenEnvFile : '.env';
+if (fs.existsSync(envFile)) {
+  for (const [name, value] of Object.entries(parseEnv(fs.readFileSync(envFile, 'utf8')))) {
+    if (chosenEnvFile || name.startsWith('WDR_')) process.env[name] ??= value;
   }
+} else if (chosenEnvFile) {
+  console.error(`Error: Env file not found at ${path.resolve(envFile)}`);
+  process.exit(1);
 }
 
 const program = new Command();
@@ -49,6 +57,7 @@ program
     'Path to test data file (.xlsx, .xls, .csv, .json)',
     process.env.WDR_DATA,
   )
+  .option('--env-file <path>', 'Load environment variables from this file instead of .env')
   .option('-s, --spec <path>', 'Specific spec file to run (overrides config)')
   .option(
     '--strategy <type>',
