@@ -24,6 +24,8 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export interface ConfigPatch {
   patchedConfigPath: string;
+  /** Private directory holding the wrapper; delete it once the swarm finishes. */
+  tempDir: string;
   outputDirs: string[];
 }
 
@@ -75,11 +77,10 @@ export const config = {
 
   // WebdriverIO only enables TypeScript when the config itself has a TypeScript extension
   const extension = /\.[cm]?tsx?$/.test(configPath) ? 'mts' : 'mjs';
-  const patchedConfigPath = path.join(
-    os.tmpdir(),
-    `wdio-swarm-config-${process.pid}-${Date.now()}.${extension}`,
-  );
+  // mkdtemp: a private, unpredictable directory, so no other user can plant or swap the file
+  const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'wdio-swarm-'));
+  const patchedConfigPath = path.join(tempDir, `wdio.conf.${extension}`);
   fs.writeFileSync(patchedConfigPath, wrapperSource, 'utf-8');
 
-  return { patchedConfigPath, outputDirs };
+  return { patchedConfigPath, tempDir, outputDirs };
 }

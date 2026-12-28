@@ -125,7 +125,7 @@ export async function executeRunner(
         resultsManager.save();
         if (configPatch) {
           configPatch.outputDirs.forEach(flattenIsolatedResults);
-          fs.rmSync(configPatch.patchedConfigPath, { force: true });
+          fs.rmSync(configPatch.tempDir, { recursive: true, force: true });
         }
         return resolve(resultsManager.getResults());
       }

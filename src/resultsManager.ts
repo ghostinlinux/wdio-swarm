@@ -79,7 +79,7 @@ export class ResultsManager {
     } catch (err: any) {
       throw new Error(`Could not read results file ${absolutePath}: ${err.message}`);
     }
-    if (!Array.isArray(results)) {
+    if (!Array.isArray(results) || results.some((r) => typeof r?.spec !== 'string')) {
       throw new Error(`Results file ${absolutePath} is not a wdio-swarm results file.`);
     }
     return results.filter((r) => r.status === 'failed' || r.status === 'skipped');

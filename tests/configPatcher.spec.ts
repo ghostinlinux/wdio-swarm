@@ -3,11 +3,11 @@ import { patchConfig } from '../src/configPatcher.js';
 import fs from 'fs';
 
 describe('configPatcher', () => {
-  let patchedPath: string | undefined;
+  let tempDir: string | undefined;
 
   afterEach(() => {
-    if (patchedPath) fs.rmSync(patchedPath, { force: true });
-    patchedPath = undefined;
+    if (tempDir) fs.rmSync(tempDir, { recursive: true, force: true });
+    tempDir = undefined;
   });
 
   it('returns null when there is nothing to patch', () => {
@@ -28,7 +28,9 @@ describe('configPatcher', () => {
     });
 
     expect(result).not.toBeNull();
-    patchedPath = result!.patchedConfigPath;
+    tempDir = result!.tempDir;
+    const patchedPath = result!.patchedConfigPath;
+    if (process.platform !== 'win32') expect(fs.statSync(tempDir).mode & 0o777).toBe(0o700);
     expect(result!.outputDirs).toEqual(['./reports/allure-results', './reports/json-results']);
     expect(fs.existsSync(patchedPath)).toBe(true);
 

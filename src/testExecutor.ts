@@ -1,6 +1,22 @@
 import { spawn } from 'child_process';
+import { createRequire } from 'module';
 import path from 'path';
 import type { Task } from './taskQueue.js';
+
+/**
+ * Finds the `wdio` script of the @wdio/cli installed in the user's project.
+ * The package doesn't export its bin, so derive it from the main entry.
+ */
+function resolveWdioBin(): string {
+  let entry: string;
+  try {
+    entry = createRequire(path.join(process.cwd(), 'package.json')).resolve('@wdio/cli');
+  } catch (err: any) {
+    throw new Error(`Could not find @wdio/cli, run "npm install @wdio/cli" (${err.message})`);
+  }
+  const packageDir = path.join('@wdio', 'cli');
+  return path.join(entry.slice(0, entry.lastIndexOf(packageDir)), packageDir, 'bin', 'wdio.js');
+}
 
 /**
  * Spawns a single WebdriverIO worker for the given task.
@@ -34,15 +50,13 @@ export function executeTask(
       WDR_CAPABILITY_INDEX: String(capabilityIndex),
     };
 
-    /**
-     * Launch worker: npx wdio run <config> --spec <path>
-     */
-    const cmd = `npx wdio run "${configPath}" --spec "${absoluteSpecPath}"`;
-    const child = spawn(cmd, [], {
-      stdio: 'inherit',
-      shell: true,
-      env: workerEnv,
-    });
+    // Launch worker: wdio run <config> --spec <path>
+    // Never through a shell: spec paths can come from a results file.
+    const child = spawn(
+      process.execPath,
+      [resolveWdioBin(), 'run', configPath, '--spec', absoluteSpecPath],
+      { stdio: 'inherit', env: workerEnv },
+    );
 
     let timeoutWatcher: NodeJS.Timeout | null = null;
     if (timeoutMs) {

@@ -14,7 +14,7 @@ const [, configPath, , spec] = process.argv.slice(2);
 import(pathToFileURL(fs.realpathSync(configPath)).href).then(({ config }) => {
   const browsers = config.capabilities.map((c) => c.browserName);
   fs.appendFileSync('calls.log', JSON.stringify({ spec, browsers }) + '\\n');
-  if (process.env.Mode === 'killed') process.kill(process.ppid, 'SIGKILL');
+  if (process.env.Mode === 'killed') process.kill(process.pid, 'SIGKILL');
   if (process.env.Mode === 'hang') setTimeout(() => {}, 30000);
   else process.exit(process.env.Mode === 'fail' ? 1 : 0);
 });
@@ -52,7 +52,9 @@ describe('CLI', { timeout: 30000 }, () => {
   beforeAll(() => {
     dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wdio-swarm-test-')));
     write('package.json', '{"name":"proj","type":"module"}');
-    write('node_modules/.bin/wdio', STUB);
+    write('node_modules/@wdio/cli/package.json', '{"name":"@wdio/cli","main":"build/index.js"}');
+    write('node_modules/@wdio/cli/build/index.js', '');
+    write('node_modules/@wdio/cli/bin/wdio.js', STUB);
     write('test/a.js', '');
     const config = (browsers: string[]) =>
       `export const config = { specs: ['../test/a.js'], maxInstances: 2, capabilities: ${JSON.stringify(browsers.map((browserName) => ({ browserName })))} };`;
@@ -90,6 +92,14 @@ describe('CLI', { timeout: 30000 }, () => {
     write('corrupt.json', '{oops');
     expect(swarm('--rerun-failed', 'missing.json').code).toBe(1);
     expect(swarm('--rerun-failed', 'corrupt.json').code).toBe(1);
+  });
+
+  it('never lets a spec path from a results file reach a shell', () => {
+    const spec = 'a.js$(touch pwned)`touch pwned`";touch pwned;"';
+    write('evil.json', JSON.stringify([{ status: 'failed', spec, dataIndex: 0, data: {} }]));
+    const { calls } = swarm('--rerun-failed', 'evil.json');
+    expect(calls[0].spec).toBe(path.join(dir, spec));
+    expect(fs.existsSync(path.join(dir, 'pwned'))).toBe(false);
   });
 
   it("resolves specs from the config file's directory", () => {
