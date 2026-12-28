@@ -4,6 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
+import { parseEnv } from 'util';
 import { parse as parseCsv } from 'csv-parse/sync';
 import { executeRunner } from '../src/index.js';
 import { ResultsManager } from '../src/resultsManager.js';
@@ -27,12 +28,13 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packagePath = findOwnPackageJson(__dirname);
 const pkg = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
 
-// Load .env before the options below read their WDR_* defaults.
-// Variables already set in the environment win over the file.
-try {
-  process.loadEnvFile();
-} catch (err: any) {
-  if (err.code !== 'ENOENT') throw err;
+// Read WDR_* from .env before the options below use them as defaults. Only those:
+// projects load the rest themselves, often from another file such as .env.staging,
+// and a value set here would win over it. The environment wins over the file.
+if (fs.existsSync('.env')) {
+  for (const [name, value] of Object.entries(parseEnv(fs.readFileSync('.env', 'utf8')))) {
+    if (name.startsWith('WDR_')) process.env[name] ??= value;
+  }
 }
 
 const program = new Command();

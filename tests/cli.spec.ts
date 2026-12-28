@@ -184,8 +184,10 @@ describe('CLI', { timeout: 30000 }, () => {
     expect(output).toContain('Total tasks: 2');
   });
 
-  it('reads WDR_* defaults from .env', () => {
-    write('.env', 'WDR_DATA=pass.json');
+  it('reads only WDR_* defaults from .env', () => {
+    // Mode=fail would fail the tasks if it reached them
+    write('noMode.json', '[{"Username":"a"},{"Username":"b"}]');
+    write('.env', 'WDR_DATA=noMode.json\nMode=fail');
     const { code, calls } = swarm();
     fs.rmSync(path.join(dir, '.env'));
     expect(code).toBe(0);

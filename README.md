@@ -45,7 +45,7 @@ then reports that task as passed.
 *   **Failed tests now fail the command.** 2.x always exited `0`, so a CI job that was green may turn red.
 *   **Each task runs on one capability.** 2.x ran every task on every capability in your config. To cover several browsers with the same data, run the swarm once per browser with a separate config.
 *   **Specs in your config resolve from the config file's folder**, as in WebdriverIO itself. 2.x used the current directory.
-*   **`.env` is now loaded**, so `WDR_*` values that were ignored before take effect.
+*   **`WDR_*` values in `.env` now take effect.** 2.x ignored them. Other variables in the file are left to your project.
 *   **Some column names are rejected**, see [Reserved column names](#reserved-column-names).
 *   **`@wdio/cli` is a peer dependency**, so your project chooses its version.
 
