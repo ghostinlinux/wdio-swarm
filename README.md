@@ -35,7 +35,10 @@
 npm install wdio-swarm @wdio/cli
 ```
 
-Requires Node.js 20.12 or newer and WebdriverIO 8 or newer.
+Requires Node.js 20.12 or newer and WebdriverIO 8 or newer. WebdriverIO 9 is
+recommended: on recent Node versions (seen on Node 26), WebdriverIO 8 can exit
+with `0` without running any test while it downloads Chromedriver, and the swarm
+then reports that task as passed.
 
 ### Upgrading from 2.x
 
@@ -43,6 +46,7 @@ Requires Node.js 20.12 or newer and WebdriverIO 8 or newer.
 *   **Each task runs on one capability.** 2.x ran every task on every capability in your config. To cover several browsers with the same data, run the swarm once per browser with a separate config.
 *   **Specs in your config resolve from the config file's folder**, as in WebdriverIO itself. 2.x used the current directory.
 *   **`.env` is now loaded**, so `WDR_*` values that were ignored before take effect.
+*   **Some column names are rejected**, see [Reserved column names](#reserved-column-names).
 *   **`@wdio/cli` is a peer dependency**, so your project chooses its version.
 
 ---
@@ -126,6 +130,15 @@ Filter your target data dynamically without editing the file.
 # Run only 'admin' users in the 'US' region
 npx wdio-swarm -c wdio.conf.js -d data.xlsx --filter "Role=admin" --filter "Region=US"
 ```
+
+### Reserved Column Names
+Columns become environment variables, so names that change how Node, WebdriverIO
+or a browser driver runs are rejected with an error: `PATH`, `HOME`, `NODE_*`
+(except `NODE_ENV`), `NPM_*`, `LD_*`, `WDIO_*`, `WDR_*`, `CHROMEDRIVER_*` and
+similar. Rename the column to fix it.
+
+`--rerun-failed` applies the same check, and only runs specs that are listed in
+your config, passed with `--spec`, or located inside your project.
 
 ### Per-Row Spec Exclusion
 `--filter` drops whole rows before specs are assigned, so it can't express "this

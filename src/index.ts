@@ -7,6 +7,7 @@ import { executeTask } from './testExecutor.js';
 import { ResultsManager, type TestResult } from './resultsManager.js';
 import { patchConfig } from './configPatcher.js';
 import { flattenIsolatedResults } from './outputIsolation.js';
+import { assertSafeColumns, assertSafeRerunSpecs } from './inputGuards.js';
 
 // Re-export the resolver for package consumers
 export { resolveData, isRunnerActive } from './testDataResolver.js';
@@ -44,7 +45,9 @@ export async function executeRunner(
   let expandedCapabilities: any[] = [];
   // Interleaved (A, B, A, B, ...) so that short runs and --max-workers still
   // spread tasks over every capability instead of only the first one.
-  const slots: number[] = capabilities.map((cap: any) => cap.maxInstances || globalMax);
+  const slots: number[] = capabilities.map(
+    (cap: any) => cap['wdio:maxInstances'] || cap.maxInstances || globalMax,
+  );
   for (let i = 0; i < Math.max(...slots); i++) {
     capabilities.forEach((cap: any, idx: number) => {
       if (i < slots[idx]) expandedCapabilities.push(cap);
@@ -67,8 +70,14 @@ export async function executeRunner(
   }
 
   let taskList: Task[];
+  const configSpecs = resolveConfigSpecs(configPath, wdioConfig);
 
   if (isRerun) {
+    assertSafeRerunSpecs(
+      testData.map((record: any) => record.spec),
+      specOverride ? [...configSpecs, specOverride] : configSpecs,
+      [process.cwd(), getRootDir(configPath, wdioConfig)],
+    );
     // Re-run mode: testData is an array of failed TestResult objects
     taskList = testData.map((record: any, idx: number) => ({
       id: `rerun_${idx}`,
@@ -78,9 +87,7 @@ export async function executeRunner(
     }));
   } else {
     // Normal mode: Generate task permutations
-    const targetSpecs: string[] = specOverride
-      ? [specOverride]
-      : resolveConfigSpecs(configPath, wdioConfig);
+    const targetSpecs: string[] = specOverride ? [specOverride] : configSpecs;
     if (targetSpecs.length === 0) {
       throw new Error('No spec files provided in config or CLI args.');
     }
@@ -91,6 +98,8 @@ export async function executeRunner(
       if (task) taskList.push(task);
     }
   }
+
+  assertSafeColumns(taskList.map((task) => task.data));
 
   // Written last, so that the validation errors above can't leave it behind.
   const configPatch = patchConfig(configPath, wdioConfig);
@@ -175,13 +184,17 @@ export async function executeRunner(
   });
 }
 
+/** The directory WebdriverIO resolves specs from. */
+function getRootDir(configPath: string, wdioConfig: any): string {
+  return path.resolve(wdioConfig.rootDir ?? path.dirname(configPath));
+}
+
 /**
- * Resolves the config's specs the way WebdriverIO does (from the config file's
- * directory, or `rootDir` if set), as paths relative to the current directory
+ * Resolves the config's specs the way WebdriverIO does, as paths relative to the current directory
  * so that saved results stay portable between machines.
  */
 function resolveConfigSpecs(configPath: string, wdioConfig: any): string[] {
-  const rootDir = path.resolve(wdioConfig.rootDir ?? path.dirname(configPath));
+  const rootDir = getRootDir(configPath, wdioConfig);
   // flat(): WebdriverIO also accepts groups of specs as nested arrays
   return (wdioConfig.specs ?? [])
     .flat()

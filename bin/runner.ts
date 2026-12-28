@@ -2,12 +2,14 @@
 import { Command } from 'commander';
 import path from 'path';
 import fs from 'fs';
+import { createRequire } from 'module';
 import { fileURLToPath } from 'url';
-import xlsx from 'xlsx';
-const { readFile, utils } = xlsx;
 import { parse as parseCsv } from 'csv-parse/sync';
 import { executeRunner } from '../src/index.js';
 import { ResultsManager } from '../src/resultsManager.js';
+
+// The CommonJS build: the ESM one has no file access and no legacy .xls encodings
+const { readFile, utils }: typeof import('xlsx') = createRequire(import.meta.url)('xlsx');
 
 // Resolve wdio-swarm's own package.json by walking up from this file, not the
 // consuming project's cwd (which has its own, unrelated package.json).

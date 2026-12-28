@@ -3,6 +3,7 @@ import { spawnSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { createRequire } from 'module';
 
 // Runs the built CLI (npm test builds it first) in a throwaway project where
 // `wdio` is a stub: it logs what it was asked to run, then exits as the row says.
@@ -96,10 +97,49 @@ describe('CLI', { timeout: 30000 }, () => {
 
   it('never lets a spec path from a results file reach a shell', () => {
     const spec = 'a.js$(touch pwned)`touch pwned`";touch pwned;"';
+    write(spec, '');
     write('evil.json', JSON.stringify([{ status: 'failed', spec, dataIndex: 0, data: {} }]));
     const { calls } = swarm('--rerun-failed', 'evil.json');
     expect(calls[0].spec).toBe(path.join(dir, spec));
     expect(fs.existsSync(path.join(dir, 'pwned'))).toBe(false);
+  });
+
+  it('refuses results files that inject environment variables or outside specs', () => {
+    const outside = path.join(dir, '..', `${path.basename(dir)}-outside.js`);
+    fs.writeFileSync(outside, '');
+    const records = [
+      { status: 'failed', spec: 'test/a.js', data: { NODE_OPTIONS: '--import=./evil.mjs' } },
+      { status: 'failed', spec: outside, data: {} },
+    ];
+    for (const record of records) {
+      write('evil.json', JSON.stringify([record]));
+      const { code, calls } = swarm('--rerun-failed', 'evil.json');
+      expect(code).toBe(1);
+      expect(calls).toHaveLength(0);
+    }
+    fs.rmSync(outside);
+  });
+
+  it('reads Excel and CSV files', () => {
+    const { utils, writeFile } = createRequire(import.meta.url)('xlsx');
+    const book = utils.book_new();
+    utils.book_append_sheet(book, utils.json_to_sheet([{ Mode: 'pass' }, { Mode: 'fail' }]));
+    writeFile(book, path.join(dir, 'data.xlsx'));
+    write('data.csv', 'Mode,Note\npass,"a, b"\n\nfail,c\n');
+    for (const file of ['data.xlsx', 'data.csv']) {
+      const { code, calls } = swarm('-d', file, '--filter', 'Mode=fail');
+      expect(code).toBe(1);
+      expect(calls).toHaveLength(1);
+    }
+  });
+
+  it('sizes the pool from wdio:maxInstances', () => {
+    write(
+      'config/max.conf.js',
+      "export const config = { specs: ['../test/a.js'], maxInstances: 9, capabilities: [{ 'wdio:maxInstances': 3 }] };",
+    );
+    const { output } = swarm('-c', 'config/max.conf.js', '-d', 'pass.json');
+    expect(output).toContain('expanded to 3 concurrent workers');
   });
 
   it("resolves specs from the config file's directory", () => {
