@@ -1,0 +1,125 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { spawnSync } from 'child_process';
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+
+// Runs the built CLI (npm test builds it first) in a throwaway project where
+// `wdio` is a stub: it logs what it was asked to run, then exits as the row says.
+const CLI = path.resolve('dist/bin/runner.js');
+const STUB = `#!/usr/bin/env node
+const fs = require('fs');
+const { pathToFileURL } = require('url');
+const [, configPath, , spec] = process.argv.slice(2);
+import(pathToFileURL(fs.realpathSync(configPath)).href).then(({ config }) => {
+  const browsers = config.capabilities.map((c) => c.browserName);
+  fs.appendFileSync('calls.log', JSON.stringify({ spec, browsers }) + '\\n');
+  if (process.env.Mode === 'killed') process.kill(process.ppid, 'SIGKILL');
+  if (process.env.Mode === 'hang') setTimeout(() => {}, 30000);
+  else process.exit(process.env.Mode === 'fail' ? 1 : 0);
+});
+`;
+
+let dir: string;
+
+const write = (file: string, content: string) => {
+  fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+  fs.writeFileSync(path.join(dir, file), content, { mode: 0o755 });
+};
+
+function swarm(...args: string[]) {
+  fs.rmSync(path.join(dir, 'calls.log'), { force: true });
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(([k]) => !k.startsWith('WDR_')),
+  );
+  const run = spawnSync(process.execPath, [CLI, '-c', 'config/wdio.conf.js', ...args], {
+    cwd: dir,
+    env,
+    encoding: 'utf8',
+  });
+  const log = path.join(dir, 'calls.log');
+  const calls = fs.existsSync(log)
+    ? fs
+        .readFileSync(log, 'utf8')
+        .trim()
+        .split('\n')
+        .map((line) => JSON.parse(line))
+    : [];
+  return { code: run.status, output: run.stdout + run.stderr, calls };
+}
+
+describe('CLI', { timeout: 30000 }, () => {
+  beforeAll(() => {
+    dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'wdio-swarm-test-')));
+    write('package.json', '{"name":"proj","type":"module"}');
+    write('node_modules/.bin/wdio', STUB);
+    write('test/a.js', '');
+    const config = (browsers: string[]) =>
+      `export const config = { specs: ['../test/a.js'], maxInstances: 2, capabilities: ${JSON.stringify(browsers.map((browserName) => ({ browserName })))} };`;
+    write('config/wdio.conf.js', config(['chrome']));
+    write('config/multi.conf.js', config(['chrome', 'firefox']));
+    write('config/typed.conf.ts', `const n: number = 1;\n${config(['chrome'])}`);
+    write('pass.json', '[{"Mode":"pass"},{"Mode":"pass"}]');
+    write('fail.json', '[{"Mode":"pass"},{"Mode":"fail"}]');
+    write('killed.json', '[{"Mode":"killed"}]');
+    write('hang.json', '[{"Mode":"hang"}]');
+  });
+
+  afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+
+  it('exits 0 when every task passes', () => {
+    expect(swarm('-d', 'pass.json').code).toBe(0);
+  });
+
+  it('exits 1 when a task fails, and again when its re-run fails', () => {
+    expect(swarm('-d', 'fail.json', '--output', 'results.json').code).toBe(1);
+    const rerun = swarm('--rerun-failed', 'results.json');
+    expect(rerun.code).toBe(1);
+    expect(rerun.calls).toHaveLength(1);
+  });
+
+  it('exits 1 when a worker is killed by a signal', () => {
+    expect(swarm('-d', 'killed.json').code).toBe(1);
+  });
+
+  it('exits 1 when a task times out', () => {
+    expect(swarm('-d', 'hang.json', '--task-timeout', '2').code).toBe(1);
+  });
+
+  it('exits 1 when the --rerun-failed file is missing or corrupt', () => {
+    write('corrupt.json', '{oops');
+    expect(swarm('--rerun-failed', 'missing.json').code).toBe(1);
+    expect(swarm('--rerun-failed', 'corrupt.json').code).toBe(1);
+  });
+
+  it("resolves specs from the config file's directory", () => {
+    const { calls } = swarm('-d', 'pass.json');
+    expect(calls[0].spec).toBe(path.join(dir, 'test/a.js'));
+  });
+
+  it('runs each task on one capability and uses all of them', () => {
+    const { code, calls } = swarm(
+      '-c',
+      'config/multi.conf.js',
+      '-d',
+      'pass.json',
+      '--max-workers',
+      '2',
+    );
+    expect(code).toBe(0);
+    expect(calls.map((c) => c.browsers).sort()).toEqual([['chrome'], ['firefox']]);
+  });
+
+  it('loads a TypeScript config', () => {
+    const { output } = swarm('-c', 'config/typed.conf.ts', '-d', 'pass.json');
+    expect(output).toContain('Total tasks: 2');
+  });
+
+  it('reads WDR_* defaults from .env', () => {
+    write('.env', 'WDR_DATA=pass.json');
+    const { code, calls } = swarm();
+    fs.rmSync(path.join(dir, '.env'));
+    expect(code).toBe(0);
+    expect(calls).toHaveLength(2);
+  });
+});

@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { patchConfigForOutputIsolation } from '../src/configPatcher.js';
+import { patchConfig } from '../src/configPatcher.js';
 import fs from 'fs';
 
 describe('configPatcher', () => {
@@ -10,15 +10,16 @@ describe('configPatcher', () => {
     patchedPath = undefined;
   });
 
-  it('returns null when no reporter has an outputDir', () => {
-    const result = patchConfigForOutputIsolation('wdio.conf.js', {
+  it('returns null when there is nothing to patch', () => {
+    const result = patchConfig('wdio.conf.js', {
+      capabilities: [{ browserName: 'chrome' }],
       reporters: ['spec', ['allure', {}]],
     });
     expect(result).toBeNull();
   });
 
   it('writes a wrapper config and reports every outputDir found', () => {
-    const result = patchConfigForOutputIsolation('wdio.conf.js', {
+    const result = patchConfig('wdio.conf.js', {
       reporters: [
         ['allure', { outputDir: './reports/allure-results' }],
         ['json', { outputDir: './reports/json-results' }],

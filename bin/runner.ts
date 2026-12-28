@@ -1,4 +1,4 @@
-#!/usr/bin/env tsx
+#!/usr/bin/env node
 import { Command } from 'commander';
 import path from 'path';
 import fs from 'fs';
@@ -24,6 +24,14 @@ function findOwnPackageJson(startDir: string): string {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const packagePath = findOwnPackageJson(__dirname);
 const pkg = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
+
+// Load .env before the options below read their WDR_* defaults.
+// Variables already set in the environment win over the file.
+try {
+  process.loadEnvFile();
+} catch (err: any) {
+  if (err.code !== 'ENOENT') throw err;
+}
 
 const program = new Command();
 
@@ -78,6 +86,14 @@ program.parse();
 const options = program.opts();
 
 /**
+ * Runs the swarm and makes the process exit non-zero if any task failed.
+ */
+async function runAndSetExitCode(testData: any[], runOptions: any): Promise<void> {
+  const results = await executeRunner(options.config, testData, runOptions);
+  if (results.some((r) => r.status === 'failed')) process.exitCode = 1;
+}
+
+/**
  * Main execution block
  */
 async function main() {
@@ -100,8 +116,8 @@ async function main() {
         process.exit(0);
       }
       console.log(`✅ ${testData.length} failed task(s) found.`);
-      await executeRunner(options.config, testData, { ...options, isRerun: true });
-      process.exit(0);
+      await runAndSetExitCode(testData, { ...options, isRerun: true });
+      return;
     }
 
     // --- CASE B: Normal mode ---
@@ -152,7 +168,7 @@ async function main() {
       process.exit(1);
     }
 
-    await executeRunner(options.config, testData, options);
+    await runAndSetExitCode(testData, options);
   } catch (err: any) {
     console.error(`\n❌ Runner failed: ${err.message}`);
     process.exit(1);

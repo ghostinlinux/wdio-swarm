@@ -6,10 +6,13 @@
  * json, junit, ...) with a static `outputDir`, every worker's reporter races
  * on the same directory and corrupts the results.
  *
+ * Likewise, if it lists several capabilities, every `wdio run` would launch the
+ * spec on all of them instead of on the one device the task was assigned.
+ *
  * This generates a temporary wrapper config that scopes every reporter's
- * outputDir to a `run-<pid>` subdirectory per worker, and points `wdio run`
- * at the wrapper instead of the user's file. No changes to the user's own
- * wdio.conf.js are required.
+ * outputDir to a `run-<pid>` subdirectory per worker, keeps only the capability
+ * selected by WDR_CAPABILITY_INDEX, and points `wdio run` at the wrapper instead
+ * of the user's file. No changes to the user's own wdio.conf.js are required.
  */
 
 import fs from 'fs';
@@ -19,7 +22,7 @@ import { fileURLToPath, pathToFileURL } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-export interface ReporterPatch {
+export interface ConfigPatch {
   patchedConfigPath: string;
   outputDirs: string[];
 }
@@ -38,16 +41,16 @@ function findReporterOutputDirs(reporters: any[] = []): string[] {
  * @param {string} configPath - The wdio config path as passed to wdio-swarm.
  * @param {any}    wdioConfig - The already-loaded config object (from loadConfig).
  * @returns The wrapper config to run instead and the base output dirs to
- * flatten once the swarm finishes, or null if no reporter has an outputDir.
+ * flatten once the swarm finishes, or null if the config can be used as is.
  */
-export function patchConfigForOutputIsolation(
-  configPath: string,
-  wdioConfig: any,
-): ReporterPatch | null {
+export function patchConfig(configPath: string, wdioConfig: any): ConfigPatch | null {
   const outputDirs = findReporterOutputDirs(wdioConfig.reporters);
-  if (outputDirs.length === 0) return null;
+  if (outputDirs.length === 0 && !(wdioConfig.capabilities?.length > 1)) return null;
 
-  const originalUrl = pathToFileURL(path.resolve(process.cwd(), configPath)).href;
+  const originalPath = path.resolve(process.cwd(), configPath);
+  const originalDir = path.dirname(originalPath);
+  const originalUrl = pathToFileURL(originalPath).href;
+  const tsConfigPath = path.join(originalDir, 'tsconfig.json');
   const isolationHelperUrl = pathToFileURL(path.join(__dirname, 'outputIsolation.js')).href;
 
   const wrapperSource = `import { getIsolatedOutputDir } from ${JSON.stringify(isolationHelperUrl)};
@@ -60,12 +63,21 @@ const reporters = (userConfig.reporters || []).map((r) =>
     : r,
 );
 
-export const config = { ...userConfig, reporters };
+export const config = {
+  // WebdriverIO derives these from the config file's location, which is now a temp dir
+  rootDir: ${JSON.stringify(originalDir)},
+  ${fs.existsSync(tsConfigPath) ? `tsConfigPath: ${JSON.stringify(tsConfigPath)},` : ''}
+  ...userConfig,
+  reporters,
+  capabilities: [userConfig.capabilities[Number(process.env.WDR_CAPABILITY_INDEX)]],
+};
 `;
 
+  // WebdriverIO only enables TypeScript when the config itself has a TypeScript extension
+  const extension = /\.[cm]?tsx?$/.test(configPath) ? 'mts' : 'mjs';
   const patchedConfigPath = path.join(
     os.tmpdir(),
-    `wdio-swarm-config-${process.pid}-${Date.now()}.mjs`,
+    `wdio-swarm-config-${process.pid}-${Date.now()}.${extension}`,
   );
   fs.writeFileSync(patchedConfigPath, wrapperSource, 'utf-8');
 

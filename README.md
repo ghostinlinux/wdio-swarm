@@ -32,8 +32,18 @@
 ## 📥 Installation
 
 ```bash
-npm install wdio-swarm
+npm install wdio-swarm @wdio/cli
 ```
+
+Requires Node.js 20.12 or newer and WebdriverIO 8 or newer.
+
+### Upgrading from 2.x
+
+*   **Failed tests now fail the command.** 2.x always exited `0`, so a CI job that was green may turn red.
+*   **Each task runs on one capability.** 2.x ran every task on every capability in your config. To cover several browsers with the same data, run the swarm once per browser with a separate config.
+*   **Specs in your config resolve from the config file's folder**, as in WebdriverIO itself. 2.x used the current directory.
+*   **`.env` is now loaded**, so `WDR_*` values that were ignored before take effect.
+*   **`@wdio/cli` is a peer dependency**, so your project chooses its version.
 
 ---
 
@@ -185,6 +195,17 @@ a static `outputDir`, wdio-swarm automatically detects it and isolates each
 worker's results into a `run-<pid>` subdirectory, then merges them back
 together once the whole swarm run finishes — no changes needed in your
 `wdio.conf.js`.
+
+## 🚦 Exit Codes
+
+`wdio-swarm` exits with `0` only if every task passed. It exits with `1` if any
+task failed, timed out or crashed, or if the config, data or results file could
+not be read, so a CI job fails when your tests do.
+
+## 📱 Multiple Capabilities
+
+Capabilities form a shared pool. Each task (one spec with one data row) runs on
+one of them, whichever is free, and tasks are spread across all of them.
 
 ## ⚖️ Concurrency Cap
 
