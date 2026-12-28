@@ -210,6 +210,10 @@ worker's results into a `run-<pid>` subdirectory, then merges them back
 together once the whole swarm run finishes — no changes needed in your
 `wdio.conf.js`.
 
+If your config already separates workers with ``outputDir: `./dir/run-${process.pid}` ``,
+those folders are merged into `./dir` as well, so you don't need a hook for it.
+Generate the report after `wdio-swarm` has exited, not from a WebdriverIO hook.
+
 ## 🚦 Exit Codes
 
 `wdio-swarm` exits with `0` only if every task passed. It exits with `1` if any

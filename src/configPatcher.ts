@@ -56,11 +56,13 @@ export function patchConfig(configPath: string, wdioConfig: any): ConfigPatch | 
   const isolationHelperUrl = pathToFileURL(path.join(__dirname, 'outputIsolation.js')).href;
 
   const wrapperSource = `import { getIsolatedOutputDir } from ${JSON.stringify(isolationHelperUrl)};
+// Dirs that every process computes alike. Any other is already specific to this worker.
+const sharedDirs = ${JSON.stringify(outputDirs)};
 const mod = await import(${JSON.stringify(originalUrl)});
 const userConfig = mod.config || mod.default?.config || mod.default || mod;
 
 const reporters = (userConfig.reporters || []).map((r) =>
-  Array.isArray(r) && typeof r[1]?.outputDir === 'string'
+  Array.isArray(r) && sharedDirs.includes(r[1]?.outputDir)
     ? [r[0], { ...r[1], outputDir: getIsolatedOutputDir(r[1].outputDir) }]
     : r,
 );
@@ -82,5 +84,9 @@ export const config = {
   const patchedConfigPath = path.join(tempDir, `wdio.conf.${extension}`);
   fs.writeFileSync(patchedConfigPath, wrapperSource, 'utf-8');
 
-  return { patchedConfigPath, tempDir, outputDirs };
+  // Configs that isolate workers themselves with `run-${process.pid}` get merged too
+  const mergeDirs = outputDirs.map((dir) =>
+    path.basename(dir) === `run-${process.pid}` ? path.dirname(dir) : dir,
+  );
+  return { patchedConfigPath, tempDir, outputDirs: mergeDirs };
 }

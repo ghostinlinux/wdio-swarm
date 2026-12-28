@@ -14,6 +14,10 @@ const { pathToFileURL } = require('url');
 const [, configPath, , spec] = process.argv.slice(2);
 import(pathToFileURL(fs.realpathSync(configPath)).href).then(({ config }) => {
   const browsers = config.capabilities.map((c) => c.browserName);
+  for (const [, { outputDir }] of config.reporters ?? []) {
+    fs.mkdirSync(outputDir, { recursive: true });
+    fs.writeFileSync(outputDir + '/' + process.pid + '-result.json', '{}');
+  }
   fs.appendFileSync('calls.log', JSON.stringify({ spec, browsers }) + '\\n');
   if (process.env.Mode === 'killed') process.kill(process.pid, 'SIGKILL');
   if (process.env.Mode === 'hang') setTimeout(() => {}, 30000);
@@ -130,6 +134,21 @@ describe('CLI', { timeout: 30000 }, () => {
       const { code, calls } = swarm('-d', file, '--filter', 'Mode=fail');
       expect(code).toBe(1);
       expect(calls).toHaveLength(1);
+    }
+  });
+
+  it('merges reporter output, also when the config isolates workers itself', () => {
+    const dirs = ["'./out/allure'", '`./out/allure/run-${process.pid}`'];
+    for (const outputDir of dirs) {
+      write(
+        'config/allure.conf.js',
+        `export const config = { specs: ['../test/a.js'], maxInstances: 2, capabilities: [{}], reporters: [['allure', { outputDir: ${outputDir} }]] };`,
+      );
+      swarm('-c', 'config/allure.conf.js', '-d', 'pass.json');
+      const files = fs.readdirSync(path.join(dir, 'out/allure'));
+      expect(files.filter((f) => f.endsWith('-result.json'))).toHaveLength(2);
+      expect(files).toHaveLength(2);
+      fs.rmSync(path.join(dir, 'out'), { recursive: true });
     }
   });
 
