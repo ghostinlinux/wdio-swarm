@@ -12,10 +12,14 @@ import path from 'path';
 /**
  * Variables that can make Node, WebdriverIO, a browser driver or the OS load
  * other code, plus the ones wdio-swarm sets itself. NODE_ENV is harmless.
+ * A denylist can't be complete: data files should still come from a trusted source.
  */
 const RESERVED_COLUMNS = [
-  'NODE_(?!ENV$).*|NPM_.*|TSX_.*|TS_NODE_.*|TSCONFIG_PATH|BASH_ENV',
+  'NODE_(?!ENV$).*|NPM_.*|TSX_.*|TS_NODE_.*|TSCONFIG_PATH|ESBUILD_.*|BASH_ENV|SHELL',
   'LD_.*|DYLD_.*|OPENSSL_.*|PATH|PATHEXT|COMSPEC|SYSTEMROOT|HOME|TMPDIR|TEMP|TMP|.*_PROXY',
+  'XDG_.*|USERPROFILE|(LOCAL)?APPDATA|GCONV_PATH|GIT_(SSH|EXEC|CONFIG|EXTERNAL).*',
+  'JAVA_HOME|_?JAVA_(TOOL_)?OPTIONS|JDK_JAVA_OPTIONS|CLASSPATH|ANDROID_HOME|ANDROID_SDK_ROOT',
+  'PYTHON(PATH|HOME|STARTUP)|PERL5.*|RUBYOPT|RUBYLIB|CHROME_PATH|PUPPETEER_.*',
   'WDIO_.*|WDR_.*|APPIUM_HOME|EDGE_BINARY_PATH|(CHROME|GECKO|EDGE|SAFARI|WEB)DRIVER_.*',
 ].join('|');
 

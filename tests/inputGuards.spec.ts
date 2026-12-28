@@ -6,19 +6,24 @@ import { assertSafeColumns, assertSafeRerunSpecs, isReservedColumn } from '../sr
 
 describe('assertSafeColumns', () => {
   it('rejects columns that control how tests run, in any row', () => {
-    for (const name of [
-      'NODE_OPTIONS',
-      'PATH',
-      'LD_PRELOAD',
-      'CHROMEDRIVER_PATH',
-      'npm_config_x',
-    ]) {
+    const names = [
+      ...['NODE_OPTIONS', 'PATH', 'LD_PRELOAD', 'CHROMEDRIVER_PATH', 'npm_config_x'],
+      ...['ESBUILD_BINARY_PATH', 'JAVA_TOOL_OPTIONS', '_JAVA_OPTIONS', 'JAVA_HOME', 'ANDROID_HOME'],
+    ];
+    for (const name of names) {
       expect(() => assertSafeColumns([{ Username: 'a' }, { [name]: 'x' }])).toThrow(name);
     }
   });
 
   it('accepts ordinary columns and rows without data', () => {
-    const row = { Username: 'a', NODE_ENV: 'qa', Region: 'EU', ExcludeSpecs: '' };
+    const row = {
+      Username: 'a',
+      NODE_ENV: 'qa',
+      ENV: 'qa',
+      ANDROID_VERSION: '16',
+      Region: 'EU',
+      ExcludeSpecs: '',
+    };
     expect(() => assertSafeColumns([row, undefined])).not.toThrow();
   });
 

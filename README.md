@@ -134,8 +134,9 @@ npx wdio-swarm -c wdio.conf.js -d data.xlsx --filter "Role=admin" --filter "Regi
 ### Reserved Column Names
 Columns become environment variables, so names that change how Node, WebdriverIO
 or a browser driver runs are rejected with an error: `PATH`, `HOME`, `NODE_*`
-(except `NODE_ENV`), `NPM_*`, `LD_*`, `WDIO_*`, `WDR_*`, `CHROMEDRIVER_*` and
-similar. Rename the column to fix it.
+(except `NODE_ENV`), `NPM_*`, `LD_*`, `WDIO_*`, `WDR_*`, `CHROMEDRIVER_*`,
+`JAVA_HOME`, `ANDROID_HOME` and similar. Rename the column to fix it. The list
+can't cover every tool, so only use data files you trust.
 
 `--rerun-failed` applies the same check, and only runs specs that are listed in
 your config, passed with `--spec`, or located inside your project.
