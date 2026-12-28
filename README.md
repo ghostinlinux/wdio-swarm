@@ -16,6 +16,7 @@
 *   **🧩 Smart Orchestration**: Advanced task queuing with `spec-first` or `user-first` strategies.
 *   **🛡 Enterprise Resiliency**: Built-in retry logic, task timeouts, and selective re-running of failed tasks.
 *   **🔍 Runtime Filtering**: Execute specific subsets of data using powerful CLI filters.
+*   **🚫 Per-Row Spec Exclusion**: Skip chosen specs for chosen users with an [`ExcludeSpecs`](#per-row-spec-exclusion) column.
 *   **📦 Type-Safe**: Written in 100% TypeScript for reliable, type-safe automation.
 
 ---
@@ -24,6 +25,7 @@
 - [Installation](#-installation)
 - [How it Works](#-how-it-works)
 - [Quick Start](#-quick-start)
+- [Per-Row Spec Exclusion (`ExcludeSpecs`)](#per-row-spec-exclusion)
 - [CLI Reference](#-cli-reference)
 - [.env Integration](#-env-integration)
 
