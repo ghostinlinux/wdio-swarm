@@ -69,18 +69,20 @@ export class ResultsManager {
 
   /**
    * Static utility to load failed/skipped tasks from a results JSON file.
+   * Throws if the file is missing or invalid, so that is never mistaken for "no failures".
    */
   public static loadFailedTasks(filePath: string): TestResult[] {
     const absolutePath = path.resolve(process.cwd(), filePath);
-    if (!fs.existsSync(absolutePath)) return [];
-
+    let results: TestResult[];
     try {
-      const content = fs.readFileSync(absolutePath, 'utf-8');
-      const results: TestResult[] = JSON.parse(content);
-      return results.filter((r) => r.status === 'failed' || r.status === 'skipped');
-    } catch (err) {
-      return [];
+      results = JSON.parse(fs.readFileSync(absolutePath, 'utf-8'));
+    } catch (err: any) {
+      throw new Error(`Could not read results file ${absolutePath}: ${err.message}`);
     }
+    if (!Array.isArray(results) || results.some((r) => typeof r?.spec !== 'string')) {
+      throw new Error(`Results file ${absolutePath} is not a wdio-swarm results file.`);
+    }
+    return results.filter((r) => r.status === 'failed' || r.status === 'skipped');
   }
 
   public getResults(): TestResult[] {
