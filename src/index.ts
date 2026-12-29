@@ -103,8 +103,7 @@ export async function executeRunner(
 
   // Written last, so that the validation errors above can't leave it behind.
   const configPatch = patchConfig(configPath, wdioConfig);
-  const execConfigPath = configPatch?.patchedConfigPath || configPath;
-  if (configPatch?.outputDirs.length) {
+  if (configPatch.outputDirs.length) {
     console.log(
       `Reporter output dir(s) detected — isolating results per worker under run-<pid>: ${configPatch.outputDirs.join(', ')}`,
     );
@@ -132,10 +131,8 @@ export async function executeRunner(
       // Termination condition
       if (taskIndex >= taskList.length && activeWorkers === 0) {
         resultsManager.save();
-        if (configPatch) {
-          configPatch.outputDirs.forEach(flattenIsolatedResults);
-          fs.rmSync(configPatch.tempDir, { recursive: true, force: true });
-        }
+        configPatch.outputDirs.forEach(flattenIsolatedResults);
+        fs.rmSync(configPatch.tempDir, { recursive: true, force: true });
         return resolve(resultsManager.getResults());
       }
 
@@ -155,7 +152,7 @@ export async function executeRunner(
         );
 
         const capabilityIndex = capabilities.indexOf(device.capability);
-        runWithRetry(execConfigPath, task, capabilityIndex, maxRetries, taskTimeout)
+        runWithRetry(configPatch.patchedConfigPath, task, capabilityIndex, maxRetries, taskTimeout)
           .then(({ code, attempts }) => {
             const status: 'passed' | 'failed' = code === 0 ? 'passed' : 'failed';
             completed++;

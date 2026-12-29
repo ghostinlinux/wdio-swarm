@@ -18,6 +18,9 @@ function resolveWdioBin(): string {
   return path.join(entry.slice(0, entry.lastIndexOf(packageDir)), packageDir, 'bin', 'wdio.js');
 }
 
+/** How long a timed out worker gets to close its session before it is killed. */
+const SHUTDOWN_GRACE_MS = 10_000;
+
 /**
  * Spawns a single WebdriverIO worker for the given task.
  *
@@ -58,16 +61,20 @@ export function executeTask(
       { stdio: 'inherit', env: workerEnv },
     );
 
+    let timedOut = false;
     let timeoutWatcher: NodeJS.Timeout | null = null;
     if (timeoutMs) {
       timeoutWatcher = setTimeout(() => {
+        timedOut = true;
         child.kill('SIGTERM');
-        reject(new Error(`Task timeout after ${timeoutMs / 1000}s`));
+        timeoutWatcher = setTimeout(() => child.kill('SIGKILL'), SHUTDOWN_GRACE_MS);
       }, timeoutMs);
     }
 
     child.on('close', (code) => {
       if (timeoutWatcher) clearTimeout(timeoutWatcher);
+      // Only now is the device free for the next task
+      if (timedOut) return reject(new Error(`Task timeout after ${timeoutMs! / 1000}s`));
       // code is null when the worker was killed by a signal: that is a failure
       resolve(code ?? 1);
     });
