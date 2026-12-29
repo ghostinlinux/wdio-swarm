@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { spawnSync } from 'child_process';
 import fs from 'fs';
 import os from 'os';
@@ -20,9 +20,21 @@ import(pathToFileURL(fs.realpathSync(configPath)).href).then(({ config }) => {
   }
   fs.appendFileSync('calls.log', JSON.stringify({ spec, browsers }) + '\\n');
   if (process.env.Mode === 'killed') process.kill(process.pid, 'SIGKILL');
-  if (process.env.Mode === 'hang') setTimeout(() => {}, 30000);
+  if (process.env.Mode === 'hang') hang();
   else process.exit(process.env.Mode === 'fail' ? 1 : 0);
 });
+// Like WebdriverIO: the test runs in a forked worker, and the launcher takes a
+// moment to close the session on SIGTERM, then exits without stopping the worker.
+function hang() {
+  setTimeout(() => {}, 20000);
+  if (process.send) return;
+  const worker = require('child_process').fork(__filename, process.argv.slice(2), { stdio: 'ignore' });
+  fs.appendFileSync('hang.log', 'start ' + worker.pid + '\\n');
+  process.on('SIGTERM', () => setTimeout(() => {
+    fs.appendFileSync('hang.log', 'end ' + worker.pid + '\\n');
+    process.exit(1);
+  }, 500));
+}
 `;
 
 let dir: string;
@@ -95,6 +107,17 @@ describe('CLI', { timeout: 30000 }, () => {
 
   it('exits 1 when a task times out', () => {
     expect(swarm('-d', 'hang.json', '--task-timeout', '2').code).toBe(1);
+  });
+
+  it('frees the device of a timed out task before reusing it, and leaves no worker behind', async () => {
+    fs.rmSync(path.join(dir, 'hang.log'), { force: true });
+    swarm('-d', 'hang.json', '--task-timeout', '2', '--retries', '1');
+    const events = fs.readFileSync(path.join(dir, 'hang.log'), 'utf8').trim().split('\n');
+    const [first, , second] = events.map((event) => event.split(' ')[1]);
+    expect(events).toEqual([`start ${first}`, `end ${first}`, `start ${second}`, `end ${second}`]);
+    for (const pid of [first, second]) {
+      await vi.waitFor(() => expect(() => process.kill(Number(pid), 0)).toThrow('ESRCH'), 3000);
+    }
   });
 
   it('exits 1 when the --rerun-failed file is missing or corrupt', () => {

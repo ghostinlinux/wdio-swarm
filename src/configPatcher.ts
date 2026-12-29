@@ -9,10 +9,14 @@
  * Likewise, if it lists several capabilities, every `wdio run` would launch the
  * spec on all of them instead of on the one device the task was assigned.
  *
+ * And when a `wdio run` is stopped (task timeout, Ctrl+C), WebdriverIO leaves the
+ * process running the test alive until that test ends by itself.
+ *
  * This generates a temporary wrapper config that scopes every reporter's
  * outputDir to a `run-<pid>` subdirectory per worker, keeps only the capability
- * selected by WDR_CAPABILITY_INDEX, and points `wdio run` at the wrapper instead
- * of the user's file. No changes to the user's own wdio.conf.js are required.
+ * selected by WDR_CAPABILITY_INDEX, ends the test process along with its
+ * `wdio run`, and points `wdio run` at the wrapper instead of the user's file.
+ * No changes to the user's own wdio.conf.js are required.
  */
 
 import fs from 'fs';
@@ -43,11 +47,10 @@ function findReporterOutputDirs(reporters: any[] = []): string[] {
  * @param {string} configPath - The wdio config path as passed to wdio-swarm.
  * @param {any}    wdioConfig - The already-loaded config object (from loadConfig).
  * @returns The wrapper config to run instead and the base output dirs to
- * flatten once the swarm finishes, or null if the config can be used as is.
+ * flatten once the swarm finishes.
  */
-export function patchConfig(configPath: string, wdioConfig: any): ConfigPatch | null {
+export function patchConfig(configPath: string, wdioConfig: any): ConfigPatch {
   const outputDirs = findReporterOutputDirs(wdioConfig.reporters);
-  if (outputDirs.length === 0 && !(wdioConfig.capabilities?.length > 1)) return null;
 
   const originalPath = path.resolve(process.cwd(), configPath);
   const originalDir = path.dirname(originalPath);
@@ -56,6 +59,8 @@ export function patchConfig(configPath: string, wdioConfig: any): ConfigPatch | 
   const isolationHelperUrl = pathToFileURL(path.join(__dirname, 'outputIsolation.js')).href;
 
   const wrapperSource = `import { getIsolatedOutputDir } from ${JSON.stringify(isolationHelperUrl)};
+// Fires in the process running the test when its \`wdio run\` is gone
+process.once('disconnect', () => process.exit(1));
 // Dirs that every process computes alike. Any other is already specific to this worker.
 const sharedDirs = ${JSON.stringify(outputDirs)};
 const mod = await import(${JSON.stringify(originalUrl)});

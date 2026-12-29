@@ -10,12 +10,13 @@ describe('configPatcher', () => {
     tempDir = undefined;
   });
 
-  it('returns null when there is nothing to patch', () => {
+  it('isolates nothing when no reporter has an outputDir', () => {
     const result = patchConfig('wdio.conf.js', {
       capabilities: [{ browserName: 'chrome' }],
       reporters: ['spec', ['allure', {}]],
     });
-    expect(result).toBeNull();
+    tempDir = result.tempDir;
+    expect(result.outputDirs).toEqual([]);
   });
 
   it('writes a wrapper config and reports every outputDir found', () => {
@@ -27,11 +28,10 @@ describe('configPatcher', () => {
       ],
     });
 
-    expect(result).not.toBeNull();
-    tempDir = result!.tempDir;
-    const patchedPath = result!.patchedConfigPath;
+    tempDir = result.tempDir;
+    const patchedPath = result.patchedConfigPath;
     if (process.platform !== 'win32') expect(fs.statSync(tempDir).mode & 0o777).toBe(0o700);
-    expect(result!.outputDirs).toEqual(['./reports/allure-results', './reports/json-results']);
+    expect(result.outputDirs).toEqual(['./reports/allure-results', './reports/json-results']);
     expect(fs.existsSync(patchedPath)).toBe(true);
 
     const source = fs.readFileSync(patchedPath, 'utf-8');
